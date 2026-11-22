@@ -89,8 +89,9 @@ path (section 4.4).
 - **Kinds.** `op:` unary; `stream:` (5.5); `list:` paged (5.3); `local:`
   unary, async, needing no connection. A local op gets the same lazy context
   (4.1) and runs through the CallHook like any op. Taken from: grorg's
-  `LOCAL_OPERATIONS`, multimatrix's policy ops; empeiria's `round --once` (git
-  fetches, a telemetry flush) shows local ops must be async and traced.
+  `LOCAL_OPERATIONS`, multimatrix's policy ops; empeiria's one daemon pass
+  (the `--once` flag: git fetches, a telemetry flush; empeiria has no verbs)
+  shows local ops must be async and traced.
 - **Typed params and result.** `OpParams` in, `Serialize + JsonSchema` out.
 - **Audience.** Each op names one audience. One registry per binary holds ops
   of several audiences; each MCP or REST surface serves one audience's ops. The
