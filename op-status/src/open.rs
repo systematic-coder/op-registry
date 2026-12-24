@@ -171,10 +171,9 @@ pub async fn open_status<'a, S: StatusSource + ?Sized>(
         .watch(Some(seq))
         .ok_or_else(|| coded_error::into_anyhow(StatusError::WatchUnsupported))?;
 
-    let resync = match cursor {
-        None => true,
-        Some(c) => c.epoch != epoch || !(window.oldest <= c.seq && c.seq <= window.newest),
-    };
+    let resync = cursor
+        .and_then(|c| c.seq_in(epoch))
+        .is_none_or(|seq| !(window.oldest <= seq && seq <= window.newest));
 
     let allowed = source.allowed_attr_keys();
     let filtered = inner.filter_map(move |item| async move {

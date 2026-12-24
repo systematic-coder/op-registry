@@ -186,11 +186,11 @@ fn apply(
             if let Some(expected) = c.get("const") {
                 value = expected.clone();
             } else if let Some(n) = c.get("minItems").and_then(Value::as_u64) {
-                if !value.as_array().is_some_and(|a| a.len() as u64 >= n) {
+                if value.as_array().is_none_or(|a| (a.len() as u64) < n) {
                     value = sample_items(schema.get("items"), n, root, depth);
                 }
             } else if let Some(n) = c.get("minProperties").and_then(Value::as_u64) {
-                if !value.as_object().is_some_and(|o| o.len() as u64 >= n) {
+                if value.as_object().is_none_or(|o| (o.len() as u64) < n) {
                     value = Value::Object(
                         (0..n)
                             .map(|i| {

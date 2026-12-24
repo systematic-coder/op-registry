@@ -15,6 +15,7 @@ enum AppError {
     #[error("try again")]
     #[coded(code = "transient", class = Transient)]
     Transient,
+    #[cfg(feature = "registry")]
     #[error("backend said {0}")]
     #[coded(code = "leak", class = Transient)]
     Leak(String),

@@ -10,15 +10,18 @@ else
   cargo_cmd=(cargo)
 fi
 
-pin='rev = "de21d22e31baff78eae7d4ca817b87430bff1f81"'
-n=$(grep -c "$pin" Cargo.toml || true)
-if [ "$n" != "1" ]; then
-  echo "guard failed: expected exactly 1 coded-error pin in Cargo.toml, found $n" >&2
+rev=$(sed -nE 's/^coded-error = .*rev = "([0-9a-f]{40})".*/\1/p' Cargo.toml)
+if ! [[ "$rev" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "guard failed: expected exactly 1 coded-error pin in Cargo.toml, found '$rev'" >&2
   exit 1
 fi
 n=$(grep -c 'name = "coded-error"' Cargo.lock || true)
 if [ "$n" != "1" ]; then
   echo "guard failed: expected exactly 1 coded-error entry in Cargo.lock, found $n" >&2
+  exit 1
+fi
+if ! grep -q "coded-error.git?rev=$rev#$rev" Cargo.lock; then
+  echo "guard failed: Cargo.lock does not hold coded-error at $rev" >&2
   exit 1
 fi
 
