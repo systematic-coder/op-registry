@@ -173,8 +173,8 @@ length checks as `status get`.
 `watch` is **not an exact resume**. The snapshot's `resync` flag tells the
 client what to do with it:
 
-- `resync: true`: no cursor, a different epoch, or a seq the source no longer
-  retains. Discard local state and rebuild it from the snapshot.
+- `resync: true`: no cursor, a different epoch, epoch 0 (not set), or a seq the
+  source no longer retains. Discard local state and rebuild it from the snapshot.
 - `resync: false`: epoch matches and the seq is retained. The snapshot is a
   refresh; keep local state and apply the items that follow.
 

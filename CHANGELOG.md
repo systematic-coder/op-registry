@@ -19,9 +19,17 @@ Added:
 
 - `ListenCursor::seq_in(epoch) -> Option<u64>`: the seq when the position is in
   that log, `None` when it belongs to another one (read everything again).
+  Epoch 0 means "not set" and never matches.
 
 Changed:
 
+- op-listen: when a stream reopens after an overflow and the log has another
+  epoch, it goes on from the new snapshot, also when its seq is lower. Before,
+  that ended in `op_listen.out_of_order`. Within one epoch a lower seq is still
+  that error; a listener at epoch 0 has no epoch to match, so it goes on too.
+- op-status: a source at epoch 0 (not set) always gets `resync: true`: the
+  client rebuilds from the snapshot on every connect. Before, a cursor with
+  epoch 0 could match.
 - The op-listen README states the epoch rules in one place ("Cursor").
 
 ## 0.4.1

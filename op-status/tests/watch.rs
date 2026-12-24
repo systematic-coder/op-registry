@@ -476,7 +476,7 @@ async fn follow_over_status_watch_prints_marker_and_resnapshots_after_an_epoch_c
                 1 => {}
                 2 => {
                     // The source restarted: new epoch, fresh sequence space.
-                    src.set_epoch(8);
+                    src.set_epoch(3);
                     *src.log.lock().unwrap() = Vec::new();
                     src.set_window(1, 2);
                 }
@@ -503,7 +503,7 @@ async fn follow_over_status_watch_prints_marker_and_resnapshots_after_an_epoch_c
 
     assert_eq!(
         *connects.lock().unwrap(),
-        vec![None, Some(lc(7, 5)), Some(lc(8, 2))],
+        vec![None, Some(lc(7, 5)), Some(lc(3, 2))],
         "reconnect resumes from the last cursor"
     );
     let parsed: Vec<Value> = lines
@@ -525,6 +525,6 @@ async fn follow_over_status_watch_prints_marker_and_resnapshots_after_an_epoch_c
     );
     assert_eq!(parsed[4]["frame"], "snapshot");
     assert_eq!(parsed[4]["resync"], true);
-    assert_eq!(parsed[4]["cursor"], "8:2");
-    assert_eq!(parsed[4]["snapshot"]["epoch"], 8);
+    assert_eq!(parsed[4]["cursor"], "3:2");
+    assert_eq!(parsed[4]["snapshot"]["epoch"], 3);
 }

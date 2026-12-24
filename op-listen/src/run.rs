@@ -26,6 +26,8 @@ struct RunState<'a, C, L: Listener<C>> {
     pending_check: Option<BoxFuture<'a, bool>>,
     queue: VecDeque<anyhow::Result<Frame<C, L>>>,
     last_seq: Option<u64>,
+    /// The epoch at the last `open`; `last_seq` counts in that log.
+    opened_epoch: u64,
     done: bool,
 }
 
@@ -56,14 +58,25 @@ where
         ListenCursor::new(self.listener.epoch(), seq)
     }
 
-    /// Records `seq` as the newest sequence, or reports it as out of order.
-    /// Items must strictly increase; a snapshot may repeat the last seq.
-    fn advance(&mut self, seq: u64, snapshot: bool) -> anyhow::Result<()> {
-        if let Some(previous) = self.last_seq {
-            if seq < previous || (seq == previous && !snapshot) {
-                return Err(out_of_order(previous, seq));
-            }
+    fn advance_item(&mut self, seq: u64) -> anyhow::Result<()> {
+        if let Some(previous) = self.last_seq.filter(|previous| seq <= *previous) {
+            return Err(out_of_order(previous, seq));
         }
+        self.last_seq = Some(seq);
+        Ok(())
+    }
+
+    /// A reopened log may repeat the last seq but not go back; another log
+    /// starts anywhere.
+    fn advance_reopened(&mut self, seq: u64) -> anyhow::Result<()> {
+        let epoch = self.listener.epoch();
+        let previous = self
+            .last_seq
+            .and_then(|last| ListenCursor::new(self.opened_epoch, last).seq_in(epoch));
+        if let Some(previous) = previous.filter(|previous| seq < *previous) {
+            return Err(out_of_order(previous, seq));
+        }
+        self.opened_epoch = epoch;
         self.last_seq = Some(seq);
         Ok(())
     }
@@ -155,7 +168,7 @@ where
                 return None;
             }
             Event::Source(Some(Ok((seq, item)))) => {
-                if let Err(error) = state.advance(seq, false) {
+                if let Err(error) = state.advance_item(seq) {
                     state.done = true;
                     return Some((Err(error), state));
                 }
@@ -179,7 +192,7 @@ where
                         stream,
                         ..
                     }) => {
-                        if let Err(error) = state.advance(seq, true) {
+                        if let Err(error) = state.advance_reopened(seq) {
                             state.done = true;
                             return Some((Err(error), state));
                         }
@@ -225,6 +238,7 @@ where
     let topic = listener.topic(&params);
     let grant = listener.authorize(ctx, &caller, &topic).await?;
     let opened = listener.open(ctx, params.clone(), cursor).await?;
+    let opened_epoch = listener.epoch();
     let mut queue = VecDeque::new();
     let (source, last_seq) = match opened {
         Opened::Replay(source) => (source, None),
@@ -234,7 +248,7 @@ where
             seq,
             stream,
         } => {
-            let cursor = ListenCursor::new(listener.epoch(), seq);
+            let cursor = ListenCursor::new(opened_epoch, seq);
             queue.push_back(Ok(ListenFrame::Snapshot {
                 snapshot,
                 resync,
@@ -259,6 +273,7 @@ where
         pending_check: None,
         queue,
         last_seq,
+        opened_epoch,
         done: false,
     };
     Ok(Box::pin(

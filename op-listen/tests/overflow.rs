@@ -102,6 +102,35 @@ fn resnapshot_at_an_equal_seq_continues_but_a_smaller_one_is_out_of_order() {
     });
 }
 
+#[test]
+fn resnapshot_of_a_replaced_log_goes_on_from_its_lower_seq() {
+    futures_executor::block_on(async {
+        let l = StateListener::new(7, state(&[]), 50).with_policy(OverflowPolicy::Resnapshot);
+        l.queue(state(&[]), 50, source(vec![ok(51, "x"), Err(lagged(1))]));
+        l.queue_new_log(
+            3,
+            state(&[("a", "2")]),
+            2,
+            source(vec![ok(3, "z"), ok(3, "again")]),
+        );
+        let s = listen_stream(&l, &Ctx, params("t"), None, caller("a"))
+            .await
+            .unwrap();
+        let mut s = jsonify(s);
+        for want in [
+            json!({"frame": "snapshot", "snapshot": {}, "resync": false, "cursor": "7:50"}),
+            json!({"frame": "item", "item": "x", "cursor": "7:51"}),
+            json!({"frame": "snapshot", "snapshot": {"a": "2"}, "resync": true, "cursor": "3:2"}),
+            json!({"frame": "item", "item": "z", "cursor": "3:3"}),
+        ] {
+            assert_eq!(s.next().await.unwrap().unwrap(), want);
+        }
+        let err = s.next().await.unwrap().err().expect("repeated seq");
+        assert_eq!(code_of(&err), "op_listen.out_of_order");
+        assert!(s.next().await.is_none());
+    });
+}
+
 #[derive(Debug, thiserror::Error)]
 enum ForeignError {
     #[error("not really a lag")]

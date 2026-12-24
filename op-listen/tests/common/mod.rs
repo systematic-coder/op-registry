@@ -19,7 +19,7 @@ use op_registry::{Caller, OpParams};
 #[cfg(feature = "registry")]
 use std::collections::VecDeque;
 #[cfg(feature = "registry")]
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 #[cfg(feature = "registry")]
 use std::sync::Mutex;
 #[cfg(feature = "registry")]
@@ -241,6 +241,8 @@ impl Listener<Ctx> for LogListener {
 
 #[cfg(feature = "registry")]
 pub struct Plan {
+    /// `Some` replaces the log: the listener reports this epoch from then on.
+    pub epoch: Option<u64>,
     pub state: BTreeMap<String, String>,
     pub seq: u64,
     pub stream: Source,
@@ -257,7 +259,7 @@ pub fn state(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
 /// queued `Plan`; with none queued it snapshots `state`/`seq` and ends.
 #[cfg(feature = "registry")]
 pub struct StateListener {
-    pub epoch: u64,
+    pub epoch: AtomicU64,
     pub state: BTreeMap<String, String>,
     pub seq: u64,
     pub resync: bool,
@@ -271,7 +273,7 @@ pub struct StateListener {
 impl StateListener {
     pub fn new(epoch: u64, state: BTreeMap<String, String>, seq: u64) -> Self {
         Self {
-            epoch,
+            epoch: AtomicU64::new(epoch),
             state,
             seq,
             resync: false,
@@ -294,10 +296,32 @@ impl StateListener {
 
     /// Queue the live source (and snapshot) for the next `open`.
     pub fn queue(&self, state: BTreeMap<String, String>, seq: u64, stream: Source) {
-        self.plans
-            .lock()
-            .unwrap()
-            .push_back(Plan { state, seq, stream });
+        self.push_plan(None, state, seq, stream);
+    }
+
+    pub fn queue_new_log(
+        &self,
+        epoch: u64,
+        state: BTreeMap<String, String>,
+        seq: u64,
+        stream: Source,
+    ) {
+        self.push_plan(Some(epoch), state, seq, stream);
+    }
+
+    fn push_plan(
+        &self,
+        epoch: Option<u64>,
+        state: BTreeMap<String, String>,
+        seq: u64,
+        stream: Source,
+    ) {
+        self.plans.lock().unwrap().push_back(Plan {
+            epoch,
+            state,
+            seq,
+            stream,
+        });
     }
 
     pub fn open_calls(&self) -> Vec<OpenCall> {
@@ -316,7 +340,7 @@ impl Listener<Ctx> for StateListener {
     }
 
     fn epoch(&self) -> u64 {
-        self.epoch
+        self.epoch.load(Ordering::SeqCst)
     }
 
     fn authorize<'a>(
@@ -341,6 +365,9 @@ impl Listener<Ctx> for StateListener {
         async move {
             self.opens.lock().unwrap().push(cursor);
             let plan = self.plans.lock().unwrap().pop_front();
+            if let Some(epoch) = plan.as_ref().and_then(|p| p.epoch) {
+                self.epoch.store(epoch, Ordering::SeqCst);
+            }
             let (state, seq, stream) = match plan {
                 Some(p) => (p.state, p.seq, p.stream),
                 None => (self.state.clone(), self.seq, source(vec![])),

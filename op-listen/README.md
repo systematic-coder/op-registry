@@ -29,8 +29,10 @@ Epoch rules:
 - The log's owner makes the epoch, never a reader.
 - A log that dies with the process gets a new epoch at every start.
 - A stored log keeps its epoch with it and gets a new one after every restore.
-- A log owned by another system uses that system's value.
-- A random epoch is 1 to 2^53-1. 0 means not set.
+- A log owned by another system uses a value of that system that changes when
+  the log is made anew.
+- A random epoch is 1 to 2^53-1. 0 means not set and never
+  matches, not even another 0.
 - Epochs are only the same or different. Compare seqs only after the epochs are
   equal: `cursor.seq_in(epoch)` returns the seq, or `None` for another log,
   which means read everything again. `ListenCursor` has no order.
@@ -102,7 +104,9 @@ What happens next depends on the listener's `overflow` policy:
 - `End` (the default): the lagged error is yielded and the stream ends.
 - `Resnapshot`: the helper calls `open` again with no cursor. If that returns a
   snapshot, a snapshot frame with `resync: true` is sent and the stream
-  continues. If it returns a replay, `op_listen.resnapshot_failed` is yielded.
+  continues. A snapshot with a lower seq than the last frame is
+  `op_listen.out_of_order`, unless the epoch changed: then the stream goes on
+  from the new snapshot. If it returns a replay, `op_listen.resnapshot_failed` is yielded.
   If it errors, that error is yielded.
 
 ## Follower

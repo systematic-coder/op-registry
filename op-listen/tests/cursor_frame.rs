@@ -54,6 +54,7 @@ fn seq_in_returns_the_seq_only_for_the_same_epoch() {
     assert_eq!(c.seq_in(7), Some(3));
     assert_eq!(c.seq_in(6), None);
     assert_eq!(c.seq_in(8), None);
+    assert_eq!(ListenCursor::new(0, 5).seq_in(0), None, "0 is not set");
 }
 
 #[test]

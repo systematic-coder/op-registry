@@ -29,8 +29,9 @@ impl ListenCursor {
     }
 
     /// `None` means another log: its seqs say nothing here, so read everything again.
+    /// Epoch 0 means "not set" and matches nothing, not even another 0.
     pub fn seq_in(&self, epoch: u64) -> Option<u64> {
-        (self.epoch == epoch).then_some(self.seq)
+        (epoch != 0 && self.epoch == epoch).then_some(self.seq)
     }
 }
 
