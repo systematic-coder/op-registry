@@ -184,10 +184,9 @@ impl op_listen::Listener<Ctx> for PickListener {
         ctx: &'a Ctx,
         _params: PickGroup,
         cursor: Option<op_listen::ListenCursor>,
-        floor: Option<op_listen::ListenCursor>,
     ) -> futures_util::future::BoxFuture<'a, anyhow::Result<op_listen::Opened<'a, (), String>>>
     {
-        self.0.open(ctx, params_topic(), cursor, floor)
+        self.0.open(ctx, params_topic(), cursor)
     }
 }
 
@@ -287,10 +286,9 @@ impl op_listen::Listener<CliCtx> for CliLog {
         _ctx: &'a CliCtx,
         params: TopicParams,
         cursor: Option<op_listen::ListenCursor>,
-        floor: Option<op_listen::ListenCursor>,
     ) -> futures_util::future::BoxFuture<'a, anyhow::Result<op_listen::Opened<'a, (), String>>>
     {
-        self.0.open(&Ctx, params, cursor, floor)
+        self.0.open(&Ctx, params, cursor)
     }
 }
 
@@ -309,7 +307,7 @@ fn following_registry(listener: Arc<CliLog>) -> Registry<CliCtx> {
 #[tokio::test]
 async fn following_entry_prints_ndjson_and_exits_65_after_stop() {
     let mut inner = LogListener::new(vec![(1, "a"), (2, "b")])
-        .with_grant(grant(None, Some(std::time::Duration::from_millis(5))));
+        .with_grant(grant(Some(std::time::Duration::from_millis(5))));
     inner.tail_pending = true;
     inner
         .allowed
@@ -348,7 +346,7 @@ async fn following_entry_prints_ndjson_and_exits_65_after_stop() {
 #[tokio::test]
 async fn following_entry_passes_params_and_cursor() {
     let mut inner = LogListener::new(vec![(1, "a"), (2, "b"), (3, "c")])
-        .with_grant(grant(None, Some(std::time::Duration::from_millis(5))));
+        .with_grant(grant(Some(std::time::Duration::from_millis(5))));
     inner.tail_pending = true;
     inner
         .allowed
@@ -390,7 +388,7 @@ async fn following_entry_passes_params_and_cursor() {
     );
     assert_eq!(
         listener.0.open_calls(),
-        [(Some(op_listen::ListenCursor::new(0, 2)), None)]
+        [Some(op_listen::ListenCursor::new(0, 2))]
     );
 }
 
@@ -456,7 +454,6 @@ impl op_listen::Listener<CliCtx> for FailingOpen {
         _ctx: &'a CliCtx,
         _params: TopicParams,
         cursor: Option<op_listen::ListenCursor>,
-        _floor: Option<op_listen::ListenCursor>,
     ) -> futures_util::future::BoxFuture<'a, anyhow::Result<op_listen::Opened<'a, (), String>>>
     {
         self.opens.lock().unwrap().push(cursor);

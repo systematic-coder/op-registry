@@ -26,7 +26,6 @@ struct RunState<'a, C, L: Listener<C>> {
     pending_check: Option<BoxFuture<'a, bool>>,
     queue: VecDeque<anyhow::Result<Frame<C, L>>>,
     last_seq: Option<u64>,
-    floor: Option<ListenCursor>,
     done: bool,
 }
 
@@ -156,9 +155,6 @@ where
                 return None;
             }
             Event::Source(Some(Ok((seq, item)))) => {
-                if state.floor.is_some_and(|floor| seq <= floor.seq) {
-                    continue;
-                }
                 if let Err(error) = state.advance(seq, false) {
                     state.done = true;
                     return Some((Err(error), state));
@@ -174,7 +170,7 @@ where
                 }
                 let opened = state
                     .listener
-                    .open(state.ctx, state.params.clone(), None, state.floor)
+                    .open(state.ctx, state.params.clone(), None)
                     .await;
                 match opened {
                     Ok(Opened::Snapshot {
@@ -228,14 +224,7 @@ where
 {
     let topic = listener.topic(&params);
     let grant = listener.authorize(ctx, &caller, &topic).await?;
-    let effective = match (cursor, grant.not_before) {
-        (Some(requested), Some(floor)) => Some(requested.max(floor)),
-        (Some(requested), None) => Some(requested),
-        (None, floor) => floor,
-    };
-    let opened = listener
-        .open(ctx, params.clone(), effective, grant.not_before)
-        .await?;
+    let opened = listener.open(ctx, params.clone(), cursor).await?;
     let mut queue = VecDeque::new();
     let (source, last_seq) = match opened {
         Opened::Replay(source) => (source, None),
@@ -270,7 +259,6 @@ where
         pending_check: None,
         queue,
         last_seq,
-        floor: grant.not_before,
         done: false,
     };
     Ok(Box::pin(

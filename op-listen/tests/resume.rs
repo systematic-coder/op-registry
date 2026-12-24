@@ -22,7 +22,7 @@ fn replay_listener_resumes_exactly_after_the_cursor_without_a_snapshot() {
                 json!({"frame": "item", "item": "e", "cursor": "0:5"}),
             ]
         );
-        assert_eq!(l.open_calls(), vec![(Some(lc(0, 3)), None)]);
+        assert_eq!(l.open_calls(), vec![Some(lc(0, 3))]);
 
         let l = LogListener::new(log);
         let s = listen_stream(&l, &Ctx, params("t"), None, caller("a"))
@@ -31,7 +31,7 @@ fn replay_listener_resumes_exactly_after_the_cursor_without_a_snapshot() {
         let frames = frames_json(jsonify(s)).await;
         assert_eq!(frames.len(), 5);
         assert!(frames.iter().all(|f| f["frame"] == "item"));
-        assert_eq!(l.open_calls(), vec![(None, None)]);
+        assert_eq!(l.open_calls(), vec![None]);
     });
 }
 
@@ -53,7 +53,7 @@ fn snapshot_listener_passes_the_resync_flag_through() {
                     "cursor": "7:3"
                 })]
             );
-            assert_eq!(l.open_calls(), vec![(Some(lc(7, 2)), None)]);
+            assert_eq!(l.open_calls(), vec![Some(lc(7, 2))]);
         }
     });
 }
@@ -76,8 +76,11 @@ fn frames_carry_an_increasing_cursor() {
             .map(|f| f["cursor"].as_str().unwrap().to_owned())
             .collect();
         assert_eq!(cursors, vec!["4:3", "4:4", "4:5", "4:9"]);
-        let parsed: Vec<ListenCursor> = cursors.iter().map(|c| c.parse().unwrap()).collect();
-        assert!(parsed.windows(2).all(|w| w[0] < w[1]));
+        let seqs: Vec<u64> = cursors
+            .iter()
+            .map(|c| c.parse::<ListenCursor>().unwrap().seq_in(4).unwrap())
+            .collect();
+        assert!(seqs.windows(2).all(|w| w[0] < w[1]));
     });
 }
 

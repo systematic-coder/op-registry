@@ -7,12 +7,10 @@ use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::time::Duration;
 
-/// Grants permission to open a listener stream and optionally controls its starting point.
+/// Grants permission to open a listener stream.
 #[derive(Clone, Debug, Default)]
 #[non_exhaustive]
 pub struct Grant {
-    /// The earliest cursor from which the caller may receive items.
-    pub not_before: Option<ListenCursor>,
     /// How often authorization should be checked while the stream is running.
     pub recheck_every: Option<Duration>,
 }
@@ -118,7 +116,6 @@ pub trait Listener<C>: Send + Sync + 'static {
         ctx: &'a C,
         params: Self::Params,
         cursor: Option<ListenCursor>,
-        floor: Option<ListenCursor>,
     ) -> BoxFuture<'a, anyhow::Result<Opened<'a, Self::Snapshot, Self::Item>>>;
 
     /// The marker a following op prints before the first frame of a

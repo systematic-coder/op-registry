@@ -323,7 +323,7 @@ async fn status_listener_open_matches_open_status() {
         .await
         .ok()
         .expect("authorize");
-    assert!(grant.not_before.is_none() && grant.recheck_every.is_none());
+    assert!(grant.recheck_every.is_none());
 
     let cases = [
         (None, None),
@@ -344,7 +344,7 @@ async fn status_listener_open_matches_open_status() {
             .await;
 
         let opened = listener
-            .open(&src, gp(), listen_cursor, None)
+            .open(&src, gp(), listen_cursor)
             .await
             .ok()
             .expect("listener open");
@@ -370,7 +370,7 @@ async fn status_listener_open_matches_open_status() {
     let (listener_ref, src_ref) = (&listener, &src);
     let r = |c| async move {
         match listener_ref
-            .open(src_ref, gp(), c, None)
+            .open(src_ref, gp(), c)
             .await
             .ok()
             .expect("open")
@@ -386,11 +386,7 @@ async fn status_listener_open_matches_open_status() {
     // epoch() follows the source seen by the most recent open.
     assert_eq!(<StatusListener as Listener<Toy>>::epoch(&listener), 7);
     src.set_epoch(9);
-    let _ = listener
-        .open(&src, gp(), None, None)
-        .await
-        .ok()
-        .expect("open");
+    let _ = listener.open(&src, gp(), None).await.ok().expect("open");
     assert_eq!(<StatusListener as Listener<Toy>>::epoch(&listener), 9);
 }
 
@@ -400,11 +396,8 @@ async fn status_listener_maps_lag_to_the_op_listen_lagged_error() {
     let seqs: Vec<u64> = (1001..=1300).collect();
     log_items(&src, &seqs, 1000);
     let listener = StatusListener::new(100);
-    let Opened::Snapshot { mut stream, .. } = listener
-        .open(&src, gp(), None, None)
-        .await
-        .ok()
-        .expect("open")
+    let Opened::Snapshot { mut stream, .. } =
+        listener.open(&src, gp(), None).await.ok().expect("open")
     else {
         panic!("snapshot");
     };
@@ -427,12 +420,7 @@ async fn status_listener_clamps_limit_and_reports_truncated() {
         let src = &src;
         let listener = &listener;
         async move {
-            match listener
-                .open(src, params, None, None)
-                .await
-                .ok()
-                .expect("open")
-            {
+            match listener.open(src, params, None).await.ok().expect("open") {
                 Opened::Snapshot { snapshot, .. } => snapshot,
                 _ => panic!("snapshot"),
             }

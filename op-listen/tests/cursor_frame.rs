@@ -20,16 +20,6 @@ fn listen_cursor_round_trips_and_rejects_garbage() {
         ListenCursor::new(0, 0)
     );
 
-    // Ord: epoch first, then seq.
-    assert!(ListenCursor::new(0, 9) < ListenCursor::new(1, 0));
-    assert!(ListenCursor::new(1, 2) < ListenCursor::new(1, 3));
-    assert!(ListenCursor::new(2, 0) > ListenCursor::new(1, u64::MAX));
-    assert_eq!(ListenCursor::new(1, 1), ListenCursor::new(1, 1));
-    assert_eq!(
-        ListenCursor::new(1, 2).max(ListenCursor::new(0, 99)),
-        ListenCursor::new(1, 2)
-    );
-
     // Conversions with the registry's opaque cursor.
     let wire: Cursor = c.into();
     assert_eq!(wire, Cursor::new("3:17"));
@@ -56,6 +46,14 @@ fn listen_cursor_round_trips_and_rejects_garbage() {
         let err = ListenCursor::try_from(&Cursor::new(bad)).err().expect(bad);
         assert_eq!(code_of(&err), "op_listen.bad_cursor", "try_from {bad:?}");
     }
+}
+
+#[test]
+fn seq_in_returns_the_seq_only_for_the_same_epoch() {
+    let c = ListenCursor::new(7, 3);
+    assert_eq!(c.seq_in(7), Some(3));
+    assert_eq!(c.seq_in(6), None);
+    assert_eq!(c.seq_in(8), None);
 }
 
 #[test]

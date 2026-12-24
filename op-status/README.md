@@ -183,7 +183,7 @@ fails with `op_status.lagged` (Transient), which `StatusListener` maps to
 `op_listen.lagged`; op-listen then opens again and sends a fresh snapshot with
 `resync: true`. For exact resume use an events log.
 
-`StatusListener::authorize` grants everyone (no floor, no recheck): who can
+`StatusListener::authorize` grants everyone (no recheck): who can
 call is decided by the app's reachability and `StatusOptions::audience`. An app
 that needs a gate wraps `StatusListener` or passes its own `Listener`.
 `Listener::epoch` has no ctx, so `StatusListener` reports the epoch of the

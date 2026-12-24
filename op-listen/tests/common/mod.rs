@@ -74,9 +74,8 @@ pub fn lc(epoch: u64, seq: u64) -> ListenCursor {
 }
 
 #[cfg(feature = "registry")]
-pub fn grant(not_before: Option<ListenCursor>, recheck_every: Option<Duration>) -> Grant {
+pub fn grant(recheck_every: Option<Duration>) -> Grant {
     let mut g = Grant::default();
-    g.not_before = not_before;
     g.recheck_every = recheck_every;
     g
 }
@@ -91,7 +90,7 @@ pub fn ok(seq: u64, text: &str) -> anyhow::Result<(u64, String)> {
     Ok((seq, text.to_owned()))
 }
 
-pub type OpenCall = (Option<ListenCursor>, Option<ListenCursor>);
+pub type OpenCall = Option<ListenCursor>;
 
 /// A replay listener over an in-memory log, epoch 0.
 #[cfg(feature = "registry")]
@@ -102,8 +101,6 @@ pub struct LogListener {
     pub refuse: bool,
     pub allowed: AtomicBool,
     pub allowed_delay: Option<Duration>,
-    /// Replay the whole log regardless of the cursor passed to `open`.
-    pub replay_all: bool,
     /// After the replay (and the optional live tail) never end.
     pub tail_pending: bool,
     /// Live source chained after the replay, taken by the first `open`.
@@ -125,7 +122,6 @@ impl LogListener {
             refuse: false,
             allowed: AtomicBool::new(true),
             allowed_delay: None,
-            replay_all: false,
             tail_pending: false,
             tail: Mutex::new(None),
             authorizes: Mutex::new(Vec::new()),
@@ -218,16 +214,11 @@ impl Listener<Ctx> for LogListener {
         _ctx: &'a Ctx,
         _params: Self::Params,
         cursor: Option<ListenCursor>,
-        floor: Option<ListenCursor>,
     ) -> BoxFuture<'a, anyhow::Result<Opened<'a, Self::Snapshot, Self::Item>>> {
         async move {
-            self.opens.lock().unwrap().push((cursor, floor));
+            self.opens.lock().unwrap().push(cursor);
             self.events.lock().unwrap().push("open");
-            let after = if self.replay_all {
-                None
-            } else {
-                cursor.map(|c| c.seq)
-            };
+            let after = cursor.map(|c| c.seq);
             let replay: Vec<anyhow::Result<(u64, String)>> = self
                 .log
                 .iter()
@@ -346,10 +337,9 @@ impl Listener<Ctx> for StateListener {
         _ctx: &'a Ctx,
         _params: Self::Params,
         cursor: Option<ListenCursor>,
-        floor: Option<ListenCursor>,
     ) -> BoxFuture<'a, anyhow::Result<Opened<'a, Self::Snapshot, Self::Item>>> {
         async move {
-            self.opens.lock().unwrap().push((cursor, floor));
+            self.opens.lock().unwrap().push(cursor);
             let plan = self.plans.lock().unwrap().pop_front();
             let (state, seq, stream) = match plan {
                 Some(p) => (p.state, p.seq, p.stream),

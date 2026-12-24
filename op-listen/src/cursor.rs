@@ -8,7 +8,16 @@ use std::borrow::Cow;
 use std::fmt;
 use std::str::FromStr;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// Epochs are only the same or different, so positions have no order; another
+/// epoch is another log, which means read everything again.
+///
+/// ```compile_fail,E0369
+/// use op_listen::ListenCursor;
+/// let _ = ListenCursor::new(1, 2) < ListenCursor::new(1, 3);
+/// ```
+///
+/// Compare the seqs that [`ListenCursor::seq_in`] returns for one epoch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ListenCursor {
     pub epoch: u64,
     pub seq: u64,
@@ -17,6 +26,11 @@ pub struct ListenCursor {
 impl ListenCursor {
     pub fn new(epoch: u64, seq: u64) -> Self {
         Self { epoch, seq }
+    }
+
+    /// `None` means another log: its seqs say nothing here, so read everything again.
+    pub fn seq_in(&self, epoch: u64) -> Option<u64> {
+        (self.epoch == epoch).then_some(self.seq)
     }
 }
 

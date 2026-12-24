@@ -79,52 +79,6 @@ fn call_options_carry_the_caller_to_the_gate() {
     });
 }
 
-#[test]
-fn grant_not_before_floors_replay_and_clamps_an_older_cursor() {
-    futures_executor::block_on(async {
-        let log = vec![(1, "a"), (2, "b"), (3, "c"), (4, "d"), (5, "e")];
-        let floor = lc(0, 3);
-
-        // (A) No cursor; a listener that replays everything is trimmed by the runtime.
-        let mut l = LogListener::new(log.clone()).with_grant(grant(Some(floor), None));
-        l.replay_all = true;
-        let s = listen_stream(&l, &Ctx, params("t"), None, caller("a"))
-            .await
-            .unwrap();
-        let frames = frames_json(jsonify(s)).await;
-        assert_eq!(
-            frames,
-            vec![
-                json!({"frame": "item", "item": "d", "cursor": "0:4"}),
-                json!({"frame": "item", "item": "e", "cursor": "0:5"}),
-            ]
-        );
-        assert_eq!(l.open_calls(), vec![(Some(floor), Some(floor))]);
-
-        // (B) An older cursor is clamped up to the floor.
-        let l = LogListener::new(log.clone()).with_grant(grant(Some(floor), None));
-        let s = listen_stream(&l, &Ctx, params("t"), Some(lc(0, 1)), caller("a"))
-            .await
-            .unwrap();
-        let frames = frames_json(jsonify(s)).await;
-        assert_eq!(frames.len(), 2);
-        assert_eq!(frames[0]["cursor"], "0:4");
-        assert_eq!(l.open_calls(), vec![(Some(floor), Some(floor))]);
-
-        // (C) A newer cursor wins over the floor; the floor is still reported.
-        let l = LogListener::new(log).with_grant(grant(Some(floor), None));
-        let s = listen_stream(&l, &Ctx, params("t"), Some(lc(0, 4)), caller("a"))
-            .await
-            .unwrap();
-        let frames = frames_json(jsonify(s)).await;
-        assert_eq!(
-            frames,
-            vec![json!({"frame": "item", "item": "e", "cursor": "0:5"})]
-        );
-        assert_eq!(l.open_calls(), vec![(Some(lc(0, 4)), Some(floor))]);
-    });
-}
-
 #[tokio::test(start_paused = true)]
 async fn grant_default_never_rechecks() {
     let mut l = LogListener::new(vec![(1, "a"), (2, "b")]);
@@ -142,8 +96,7 @@ async fn grant_default_never_rechecks() {
 
 #[tokio::test(start_paused = true)]
 async fn recheck_false_sends_stop_then_ends() {
-    let mut l =
-        LogListener::new(vec![(1, "a")]).with_grant(grant(None, Some(Duration::from_secs(10))));
+    let mut l = LogListener::new(vec![(1, "a")]).with_grant(grant(Some(Duration::from_secs(10))));
     l.tail_pending = true;
     l.allowed.store(false, Ordering::SeqCst);
     let s = listen_stream(&l, &Ctx, params("t"), None, caller("a"))
@@ -177,7 +130,7 @@ async fn recheck_does_not_hold_back_frames_while_still_allowed_is_pending() {
     .chain(futures_util::stream::pending())
     .boxed();
     let mut l = LogListener::new(vec![])
-        .with_grant(grant(None, Some(Duration::from_secs(10))))
+        .with_grant(grant(Some(Duration::from_secs(10))))
         .with_tail(late);
     l.allowed_delay = Some(Duration::from_secs(1000));
     let s = listen_stream(&l, &Ctx, params("t"), None, caller("a"))
@@ -205,7 +158,7 @@ async fn recheck_does_not_hold_back_frames_while_still_allowed_is_pending() {
 
 #[tokio::test(start_paused = true)]
 async fn recheck_runs_at_most_every_recheck_every() {
-    let mut l = LogListener::new(vec![]).with_grant(grant(None, Some(Duration::from_secs(10))));
+    let mut l = LogListener::new(vec![]).with_grant(grant(Some(Duration::from_secs(10))));
     l.tail_pending = true;
     let s = listen_stream(&l, &Ctx, params("t"), None, caller("a"))
         .await

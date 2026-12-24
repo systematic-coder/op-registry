@@ -113,7 +113,6 @@ impl Listener<Ctx> for Flaky {
         _ctx: &'a Ctx,
         _params: Self::Params,
         cursor: Option<ListenCursor>,
-        _floor: Option<ListenCursor>,
     ) -> BoxFuture<'a, anyhow::Result<Opened<'a, Self::Snapshot, Self::Item>>> {
         async move {
             self.opens.lock().unwrap().push(cursor);
@@ -147,7 +146,7 @@ async fn detached_stream_delivers_frames_in_order_and_ends_with_the_source() {
         got,
         vec![json!({"frame": "item", "item": "c", "cursor": "0:3"})]
     );
-    assert_eq!(l.open_calls(), vec![(None, None), (Some(lc(0, 2)), None)]);
+    assert_eq!(l.open_calls(), vec![None, Some(lc(0, 2))]);
     assert_eq!(l.authorize_calls()[0], ("alice".to_owned(), "t".to_owned()));
 }
 
@@ -295,7 +294,6 @@ impl Listener<Ctx> for HangingAuthorize {
         _ctx: &'a Ctx,
         _params: Self::Params,
         _cursor: Option<ListenCursor>,
-        _floor: Option<ListenCursor>,
     ) -> BoxFuture<'a, anyhow::Result<Opened<'a, Self::Snapshot, Self::Item>>> {
         async { Ok(Opened::replay(source(vec![]))) }.boxed()
     }
@@ -399,8 +397,7 @@ async fn a_slow_reader_applies_backpressure_not_unbounded_memory() {
 
 #[tokio::test(start_paused = true)]
 async fn a_stop_frame_from_the_gate_ends_follow_without_reconnect() {
-    let mut l =
-        LogListener::new(vec![(1, "a")]).with_grant(grant(None, Some(Duration::from_secs(10))));
+    let mut l = LogListener::new(vec![(1, "a")]).with_grant(grant(Some(Duration::from_secs(10))));
     l.tail_pending = true;
     l.allowed.store(false, Ordering::SeqCst);
     let (registry, ctx, l) = setup(l);
@@ -522,7 +519,6 @@ impl Listener<Ctx> for Leaky {
         _ctx: &'a Ctx,
         params: Self::Params,
         _cursor: Option<ListenCursor>,
-        _floor: Option<ListenCursor>,
     ) -> BoxFuture<'a, anyhow::Result<Opened<'a, Self::Snapshot, Self::Item>>> {
         async move {
             let token = params.token.unwrap_or_default();

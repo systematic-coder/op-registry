@@ -281,7 +281,6 @@ mod kit_following {
             _ctx: &'a Ctx,
             _params: Topic,
             _cursor: Option<ListenCursor>,
-            _floor: Option<ListenCursor>,
         ) -> BoxFuture<'a, anyhow::Result<Opened<'a, (), String>>> {
             Box::pin(async { Ok(Opened::replay(Box::pin(stream::empty()))) })
         }

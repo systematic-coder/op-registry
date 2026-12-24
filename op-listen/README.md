@@ -7,8 +7,8 @@ streaming form that clients can resume from a cursor. The crate provides:
 
 - a cursor (`<epoch>:<seq>`) that a client sends back to resume;
 - frames (snapshot, item, stop) that carry the cursor;
-- a per-app gate that authorizes a caller, applies a not-before floor, and
-  rechecks access while a stream is open;
+- a per-app gate that authorizes a caller and rechecks access while a stream is
+  open;
 - a reconnecting follower that retries after transient failures and either
   prints frames as JSON lines (`follow`), hands decoded frames to a callback
   (`follow_typed`), or is itself a stream (`follow_stream`), so a following
@@ -21,12 +21,24 @@ Licensed under MIT OR Apache-2.0.
 A cursor has the form `<epoch>:<seq>`. Both fields are decimal `u64` values
 separated by one colon. Spaces, signs and extra fields are rejected.
 
-- `epoch` identifies the source. For a state-like listener it is the process
-  boot, so a restart starts a new epoch. For a durable log it is a constant.
+- `epoch` identifies the log.
 - `seq` orders items within an epoch.
 
-Cursors order by epoch first, then by seq. A cursor that does not parse is
-reported with the code `op_listen.bad_cursor` (Logical).
+Epoch rules:
+
+- The log's owner makes the epoch, never a reader.
+- A log that dies with the process gets a new epoch at every start.
+- A stored log keeps its epoch with it and gets a new one after every restore.
+- A log owned by another system uses that system's value.
+- A random epoch is 1 to 2^53-1. 0 means not set.
+- Epochs are only the same or different. Compare seqs only after the epochs are
+  equal: `cursor.seq_in(epoch)` returns the seq, or `None` for another log,
+  which means read everything again. `ListenCursor` has no order.
+
+A service that limits how far back a caller may read does it in its own `open`.
+
+A cursor that does not parse is reported with the code `op_listen.bad_cursor`
+(Logical).
 
 `ListenCursor` is a typed value: `ListenCursor::new(epoch, seq)`, `Display`,
 and `FromStr` (the error is an `anyhow::Error` carrying that code). It
@@ -69,9 +81,6 @@ state and rebuild it from the snapshot.
 Before any frame is sent, the listener's `authorize` method runs once with the
 caller and the topic. It returns a `Grant`:
 
-- `not_before`: the earliest cursor the caller may receive. A requested cursor
-  older than this floor is raised to the floor. A newer requested cursor is
-  kept. Replayed items at or below the floor are never sent.
 - `recheck_every`: when set, `still_allowed` runs at that interval while the
   stream is open. Checks do not overlap, and frames keep flowing while a check
   is pending. When `still_allowed` returns false, the stream sends one stop
@@ -318,7 +327,9 @@ struct TopicParams {
     topic: String,
 }
 
-struct Notes;
+struct Notes {
+    epoch: u64,
+}
 
 impl Listener<Ctx> for Notes {
     type Params = TopicParams;
@@ -330,7 +341,7 @@ impl Listener<Ctx> for Notes {
     }
 
     fn epoch(&self) -> u64 {
-        0
+        self.epoch
     }
 
     fn authorize<'a>(
@@ -347,7 +358,6 @@ impl Listener<Ctx> for Notes {
         _ctx: &'a Ctx,
         _params: TopicParams,
         _cursor: Option<ListenCursor>,
-        _floor: Option<ListenCursor>,
     ) -> BoxFuture<'a, anyhow::Result<Opened<'a, (), String>>> {
         async {
             let items: BoxStream<'a, anyhow::Result<(u64, String)>> =
@@ -362,7 +372,7 @@ let mut registry: Registry<Ctx> = Registry::new();
 registry.group("notes", "Notes.");
 listen_entry(
     &mut registry,
-    Arc::new(Notes),
+    Arc::new(Notes { epoch }), // see "Epoch rules"
     OpSpec::new("notes listen", "Follow a topic"),
 );
 ```

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.4.2
+
+Positions of different logs can no longer be ordered. All four crates move to
+0.4.2.
+
+Breaking (a compile fix at the call site):
+
+- op-listen: `ListenCursor` no longer implements `PartialOrd` and `Ord`. Epochs
+  are only the same or different, so ordering two logs' positions gave a random
+  answer. Compare `cursor.seq_in(epoch)` instead.
+- op-listen: `Grant::not_before` and the `floor` parameter of `Listener::open`
+  are removed, with the clamping and filtering they drove. No service set a
+  floor. Drop the parameter; a service that limits history does it in its own
+  `open`.
+
+Added:
+
+- `ListenCursor::seq_in(epoch) -> Option<u64>`: the seq when the position is in
+  that log, `None` when it belongs to another one (read everything again).
+
+Changed:
+
+- The op-listen README states the epoch rules in one place ("Cursor").
+
 ## 0.4.1
 
 Follow-up to 0.4.0 from the consumers' pilot ports. All four crates move to

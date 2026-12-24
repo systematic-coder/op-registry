@@ -34,7 +34,7 @@ fn lagged_item_with_resnapshot_policy_reopens_and_emits_a_resync_snapshot() {
         );
         assert_eq!(
             l.open_calls(),
-            vec![(Some(lc(1, 1)), None), (None, None)],
+            vec![Some(lc(1, 1)), None],
             "second open must be a fresh snapshot (cursor None)"
         );
     });

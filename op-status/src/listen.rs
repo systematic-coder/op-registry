@@ -83,7 +83,6 @@ where
         ctx: &'a C,
         params: Self::Params,
         cursor: Option<ListenCursor>,
-        _floor: Option<ListenCursor>,
     ) -> BoxFuture<'a, anyhow::Result<Opened<'a, Self::Snapshot, Self::Item>>> {
         Box::pin(async move {
             let limit = clamp_limit(params.limit, self.max_components);
